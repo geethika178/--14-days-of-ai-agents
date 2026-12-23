@@ -1,3 +1,4 @@
+from llm import get_llm
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 import os
@@ -13,10 +14,8 @@ else:
     print("API key loaded successfully")
 
     # Step 2: Create AI model
-    llm = ChatGroq(
-        model="openai/gpt-oss-120b",
-        temperature=0.3
-    )
+    llm = get_llm()
+    
 
     # Step 3: Send messages
     try:
