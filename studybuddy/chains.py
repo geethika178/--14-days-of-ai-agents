@@ -3,7 +3,7 @@
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import RunnableLambda
-
+from studybuddy.schemas import FlashcardSet, QuizSet
 from studybuddy.llm import get_llm
 
 
@@ -124,3 +124,40 @@ if __name__ == "__main__":
         print(f"\nTopic: {topic['topic']}")
         print(result)
         print("-" * 50)
+
+def make_flashcards(topic: str):
+    llm = get_llm()
+
+    card_maker = llm.with_structured_output(FlashcardSet)
+
+    result = card_maker.invoke(
+        f"Generate exactly 5 beginner flashcards about {topic}. "
+        "Each flashcard must contain a question and a correct answer."
+    )
+
+    if len(result.cards) != 5:
+        raise ValueError("Expected exactly 5 flashcards")
+
+    return result
+
+
+def make_quiz(topic: str):
+    llm = get_llm()
+
+    quiz_maker = llm.with_structured_output(QuizSet)
+
+    result = quiz_maker.invoke(
+        f"Generate exactly 3 multiple-choice questions about {topic}. "
+        "Each question must have exactly 4 options. "
+        "correct_index must be between 0 and 3 and point to the "
+        "correct answer."
+    )
+
+    if len(result.questions) != 3:
+        raise ValueError("Expected exactly 3 quiz questions")
+
+    for question in result.questions:
+        if not 0 <= question.correct_index <= 3:
+            raise ValueError("Invalid correct answer index")
+
+    return result
