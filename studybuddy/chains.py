@@ -1,5 +1,4 @@
 
-
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import RunnableLambda
@@ -12,8 +11,9 @@ llm = get_llm()
 parser = StrOutputParser()
 
 
+# ----------------------------------
 # STEP 1: Explain Prompt Template
-# Explains AI and computer science topics based on learner level
+# ----------------------------------
 
 explain_prompt = ChatPromptTemplate.from_messages([
     (
@@ -30,14 +30,16 @@ explain_prompt = ChatPromptTemplate.from_messages([
 ])
 
 
+# ----------------------------------
 # STEP 2: Explain Chain
-# Prompt -> LLM -> Plain Text
+# ----------------------------------
 
 explain_chain = explain_prompt | llm | parser
 
 
+# ----------------------------------
 # STEP 3: Revision Prompt Template
-# Converts the explanation into exactly 3 revision points
+# ----------------------------------
 
 revision_prompt = ChatPromptTemplate.from_messages([
     (
@@ -54,16 +56,18 @@ revision_prompt = ChatPromptTemplate.from_messages([
 ])
 
 
+# ----------------------------------
 # STEP 4: Transform Explanation
-# Converts the output string into a dictionary for the next prompt
+# ----------------------------------
 
 prepare_revision_input = RunnableLambda(
     lambda text: {"text": text}
 )
 
 
+# ----------------------------------
 # STEP 5: Study Chain
-# Explain Chain -> Input Transformation -> Revision Prompt -> LLM -> Parser
+# ----------------------------------
 
 study_chain = (
     explain_chain
@@ -74,7 +78,9 @@ study_chain = (
 )
 
 
+# ----------------------------------
 # STEP 6: Test the Chains
+# ----------------------------------
 
 if __name__ == "__main__":
 
@@ -88,7 +94,6 @@ if __name__ == "__main__":
 
     print(explanation)
 
-
     # Test Study Chain
     print("\n--- STUDY CHAIN ---")
 
@@ -98,7 +103,6 @@ if __name__ == "__main__":
     })
 
     print(revision)
-
 
     # Test Batch Processing
     print("\n--- BATCH EXECUTION ---")
@@ -125,6 +129,11 @@ if __name__ == "__main__":
         print(result)
         print("-" * 50)
 
+
+# ----------------------------------
+# STEP 7: Generate Flashcards
+# ----------------------------------
+
 def make_flashcards(topic: str):
     llm = get_llm()
 
@@ -140,6 +149,10 @@ def make_flashcards(topic: str):
 
     return result
 
+
+# ----------------------------------
+# STEP 8: Generate Quiz
+# ----------------------------------
 
 def make_quiz(topic: str):
     llm = get_llm()
@@ -161,3 +174,32 @@ def make_quiz(topic: str):
             raise ValueError("Invalid correct answer index")
 
     return result
+
+
+# ----------------------------------
+# DAY 8: DOCUMENT SUMMARISATION
+# ----------------------------------
+
+summarise_prompt = ChatPromptTemplate.from_messages([
+    (
+        "system",
+        "You are an AI study assistant. "
+        "Summarise the provided study material clearly and accurately. "
+        "Use simple language suitable for college students. "
+        "Include the main ideas, important concepts, and key facts. "
+        "Use headings and bullet points where useful. "
+        "Do not add information that is not present in the document."
+    ),
+    (
+        "human",
+        "Summarise the following study material:\n\n{text}"
+    ),
+])
+
+
+# ----------------------------------
+# STEP 9: Summarisation Chain
+# Prompt -> LLM -> Plain Text
+# ----------------------------------
+
+summarise_chain = summarise_prompt | llm | parser

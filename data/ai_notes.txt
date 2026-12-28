@@ -1,0 +1,17 @@
+Artificial Intelligence and Large Language Models
+
+Artificial Intelligence is a field of computer science that develops systems capable of performing tasks that normally require human intelligence.
+
+Machine Learning is a subset of Artificial Intelligence. It enables systems to learn patterns from data and improve their performance.
+
+Natural Language Processing is a field of AI that helps computers understand, process, and generate human language.
+
+Large Language Models are trained on large amounts of text to learn language patterns. They can perform tasks such as answering questions, summarising documents, generating content, and explaining concepts.
+
+A prompt is the instruction or input given to an AI model. A good prompt provides clear instructions and useful context.
+
+LangChain is a framework that helps developers connect language models with prompts, document loaders, tools, and workflows.
+
+Retrieval-Augmented Generation combines document retrieval with language model generation. It helps a model answer questions using external information.
+
+AI systems can make mistakes, so generated answers should be verified when accuracy is important.

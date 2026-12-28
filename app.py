@@ -1,6 +1,9 @@
 
 import streamlit as st
+import time
+
 from studybuddy.llm import get_llm
+from studybuddy.loaders import load_all
 
 
 # ----------------------------------
@@ -34,24 +37,132 @@ SYSTEM = {
 
 
 # ----------------------------------
-# 3. Main UI
+# 3. Document summarisation helpers
+# ----------------------------------
+
+def summarise_text(text, instruction):
+
+    prompt = f"""
+    You are StudyBuddy, an AI study assistant.
+
+    {instruction}
+
+    Rules:
+    - Use simple language suitable for college students.
+    - Be accurate and preserve important information.
+    - Do not add facts that are not in the supplied text.
+    - Keep the response concise.
+    - Use headings and bullet points where useful.
+
+    Text:
+    {text}
+    """
+
+    response = get_llm().invoke(prompt)
+
+    return response.content
+
+
+def summarise_document(full_text):
+
+    # STEP 1: Split document into manageable chunks
+
+    chunk_size = 4000
+
+    chunks = [
+        full_text[i:i + chunk_size]
+        for i in range(0, len(full_text), chunk_size)
+    ]
+
+    st.write(f"Total sections to process: {len(chunks)}")
+
+    # STEP 2: Map - summarise each section
+
+    summaries = []
+
+    for index, chunk in enumerate(chunks):
+
+        st.write(
+            f"Summarising section {index + 1} of {len(chunks)}..."
+        )
+
+        summary = summarise_text(
+            chunk,
+            """
+            Summarise this section in approximately 100 words.
+            Include its main ideas, important facts and concepts.
+            """
+        )
+
+        summaries.append(summary)
+
+        # Small pause between requests
+        time.sleep(2)
+
+    # STEP 3: Reduce - combine summaries in small groups
+
+    round_number = 1
+
+    while len(summaries) > 1:
+
+        st.write(
+            f"Combining summaries - Round {round_number}"
+        )
+
+        new_summaries = []
+
+        # Process only 3 summaries at a time
+        for i in range(0, len(summaries), 3):
+
+            group = summaries[i:i + 3]
+
+            combined_text = "\n\n".join(group)
+
+            final_part = summarise_text(
+                combined_text,
+                """
+                Combine these section summaries into one concise summary.
+                Preserve important ideas and facts.
+                Keep the response within approximately 150 words.
+                Do not repeat information unnecessarily.
+                """
+            )
+
+            new_summaries.append(final_part)
+
+            time.sleep(2)
+
+        summaries = new_summaries
+
+        round_number += 1
+
+    # STEP 4: Return final summary
+
+    return summaries[0]
+
+
+# ----------------------------------
+# 4. Main UI
 # ----------------------------------
 
 st.title("📚 StudyBuddy")
+
 st.subheader("Your Personal AI Study Assistant")
 
 st.markdown(
-    "Learn concepts, ask questions, and create flashcards with AI."
+    "Learn concepts, ask questions, create flashcards, "
+    "and summarise your study notes with AI."
 )
 
 st.sidebar.title("🎯 Study Modes")
 
 mode = st.sidebar.radio(
     "Choose a mode",
-    ["Chat", "Explain", "Flashcards"]
+    ["Chat", "Explain", "Flashcards", "Summarise Notes"]
 )
 
 st.sidebar.markdown("---")
+
 st.sidebar.info(
     "StudyBuddy helps you learn using AI. "
     "Ask questions and explore topics."
@@ -59,7 +170,7 @@ st.sidebar.info(
 
 
 # ----------------------------------
-# 4. Initialize chat history
+# 5. Initialize chat history
 # ----------------------------------
 
 if "messages" not in st.session_state:
@@ -67,7 +178,7 @@ if "messages" not in st.session_state:
 
 
 # ----------------------------------
-# 5. Chat Mode
+# 6. Chat Mode
 # ----------------------------------
 
 if mode == "Chat":
@@ -76,16 +187,13 @@ if mode == "Chat":
 
     st.write("Ask any question about your studies.")
 
-    # Display previous messages
     for message in st.session_state.messages:
 
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    # Chat input
     if prompt := st.chat_input("Ask your question here..."):
 
-        # Display user message
         st.session_state.messages.append(
             {
                 "role": "user",
@@ -96,7 +204,6 @@ if mode == "Chat":
         with st.chat_message("user"):
             st.markdown(prompt)
 
-        # Generate AI response
         with st.chat_message("assistant"):
 
             with st.spinner("StudyBuddy is thinking..."):
@@ -110,7 +217,6 @@ if mode == "Chat":
 
                     st.markdown(reply)
 
-                    # Save assistant response
                     st.session_state.messages.append(
                         {
                             "role": "assistant",
@@ -123,7 +229,7 @@ if mode == "Chat":
 
 
 # ----------------------------------
-# 6. Explain Mode
+# 7. Explain Mode
 # ----------------------------------
 
 elif mode == "Explain":
@@ -178,7 +284,7 @@ elif mode == "Explain":
 
 
 # ----------------------------------
-# 7. Flashcards Mode
+# 8. Flashcards Mode
 # ----------------------------------
 
 elif mode == "Flashcards":
@@ -218,10 +324,6 @@ elif mode == "Flashcards":
             QUESTION: Write a clear question
             ANSWER: Write a short and accurate answer
 
-            CARD 2
-            QUESTION: Write a clear question
-            ANSWER: Write a short and accurate answer
-
             Continue until all {number} cards are generated.
 
             Questions should test important concepts.
@@ -235,7 +337,6 @@ elif mode == "Flashcards":
 
                     st.markdown("## Your Flashcards")
 
-                    # Display generated cards
                     cards = response.content.split("CARD")
 
                     displayed = 0
@@ -274,12 +375,91 @@ elif mode == "Flashcards":
 
 
 # ----------------------------------
-# 8. Footer
+# 9. Summarise Notes Mode
+# ----------------------------------
+
+elif mode == "Summarise Notes":
+
+    st.header("📄 AI Document Summariser")
+
+    st.write(
+        "Load your PDF or TXT study notes and generate "
+        "an AI-powered summary automatically."
+    )
+
+    if st.button("Load My Notes", type="primary"):
+
+        try:
+
+            with st.spinner("Loading study documents..."):
+
+                documents = load_all("data")
+
+                grouped_docs = {}
+
+                for doc in documents:
+
+                    source = doc.metadata.get(
+                        "source", "Unknown document"
+                    )
+
+                    grouped_docs.setdefault(source, []).append(doc)
+
+                st.session_state.loaded_docs = grouped_docs
+
+            st.success(
+                f"Loaded {len(documents)} document pages or files!"
+            )
+
+        except Exception as e:
+            st.error(f"Error loading documents: {e}")
+
+
+    if st.session_state.get("loaded_docs"):
+
+        files = list(st.session_state.loaded_docs.keys())
+
+        selected_file = st.selectbox(
+            "Choose a document to summarise",
+            files
+        )
+
+        if st.button("Summarise My Notes", type="primary"):
+
+            selected_docs = st.session_state.loaded_docs[selected_file]
+
+            full_text = "\n\n".join(
+                doc.page_content for doc in selected_docs
+            )
+
+            try:
+
+                with st.spinner(
+                    "StudyBuddy is reading and summarising your notes..."
+                ):
+
+                    final_summary = summarise_document(full_text)
+
+                st.markdown("---")
+
+                st.markdown("## 📝 Document Summary")
+
+                st.markdown(final_summary)
+
+            except Exception as e:
+
+                st.error(
+                    f"Error summarising document: {e}"
+                )
+
+
+# ----------------------------------
+# 10. Footer
 # ----------------------------------
 
 st.markdown("---")
 
 st.caption(
-    "StudyBuddy v0.1 | Built with Python, LangChain, "
+    "StudyBuddy v0.2 | Built with Python, LangChain, "
     "LLM and Streamlit"
 )
