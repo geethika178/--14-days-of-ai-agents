@@ -1,18 +1,78 @@
+
+from pathlib import Path
+
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_chroma import Chroma
+
 from studybuddy.loaders import load_all
-from studybuddy.kb import split_docs, get_embeddings
 
-docs = load_all("data")
 
-chunks = split_docs(docs)
+DB_DIR = "./chroma_db"
+COLLECTION_NAME = "studybuddy"
 
-embeddings = get_embeddings()
 
-vector = embeddings.embed_query(
-    "What is artificial intelligence?"
-)
+def split_docs(docs):
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=1000,
+        chunk_overlap=200
+    )
 
-print("\nKnowledge base test successful!")
-print("Embedding dimensions:", len(vector))
+    chunks = splitter.split_documents(docs)
 
-print("\nFirst chunk preview:")
-print(chunks[0].page_content[:300])
+    print(f"Total chunks created: {len(chunks)}")
+    return chunks
+
+
+def get_embeddings():
+    return HuggingFaceEmbeddings(
+        model_name="sentence-transformers/all-MiniLM-L6-v2"
+    )
+
+
+def build_index(data_folder="data"):
+    """Build Chroma index only if the database is empty."""
+
+    store = Chroma(
+        collection_name=COLLECTION_NAME,
+        embedding_function=get_embeddings(),
+        persist_directory=DB_DIR,
+    )
+
+    existing_ids = store.get(limit=1)["ids"]
+
+    if existing_ids:
+        print("Vector database already exists.")
+        print("Skipping document indexing to avoid duplicates.")
+        return store
+
+    print("Building vector database...")
+
+    docs = load_all(data_folder)
+    chunks = split_docs(docs)
+
+    if not chunks:
+        print("No document chunks found.")
+        return store
+
+    store.add_documents(chunks)
+
+    print("Documents indexed successfully!")
+    print(f"Vector database saved at: {DB_DIR}")
+
+    return store
+
+
+def get_retriever(k=4, search_type="similarity"):
+    """Return a Chroma retriever for semantic search."""
+
+    store = Chroma(
+        collection_name=COLLECTION_NAME,
+        embedding_function=get_embeddings(),
+        persist_directory=DB_DIR,
+    )
+
+    return store.as_retriever(
+        search_type=search_type,
+        search_kwargs={"k": k}
+    )
