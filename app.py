@@ -1,465 +1,433 @@
 
 import streamlit as st
-import time
 
 from studybuddy.llm import get_llm
-from studybuddy.loaders import load_all
+from studybuddy.rag import ask_my_notes
+from studybuddy.chains import explain_chain, summarise_chain
 
 
-# ----------------------------------
-# 1. Page configuration
-# ----------------------------------
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
 
 st.set_page_config(
     page_title="StudyBuddy AI",
-    page_icon="📚",
-    layout="wide"
+    page_icon="🎓",
+    layout="wide",
 )
 
 
-# ----------------------------------
-# 2. StudyBuddy persona
-# ----------------------------------
-
-SYSTEM = {
-    "role": "system",
-    "content": """
-    You are StudyBuddy, a friendly AI study assistant.
-
-    Your responsibilities:
-    - Explain concepts in simple language.
-    - Give real-world examples.
-    - Help students understand difficult topics.
-    - Answer clearly and accurately.
-    - Use headings and bullet points when helpful.
-    """
-}
-
-
-# ----------------------------------
-# 3. Document summarisation helpers
-# ----------------------------------
-
-def summarise_text(text, instruction):
-
-    prompt = f"""
-    You are StudyBuddy, an AI study assistant.
-
-    {instruction}
-
-    Rules:
-    - Use simple language suitable for college students.
-    - Be accurate and preserve important information.
-    - Do not add facts that are not in the supplied text.
-    - Keep the response concise.
-    - Use headings and bullet points where useful.
-
-    Text:
-    {text}
-    """
-
-    response = get_llm().invoke(prompt)
-
-    return response.content
-
-
-def summarise_document(full_text):
-
-    # STEP 1: Split document into manageable chunks
-
-    chunk_size = 4000
-
-    chunks = [
-        full_text[i:i + chunk_size]
-        for i in range(0, len(full_text), chunk_size)
-    ]
-
-    st.write(f"Total sections to process: {len(chunks)}")
-
-    # STEP 2: Map - summarise each section
-
-    summaries = []
-
-    for index, chunk in enumerate(chunks):
-
-        st.write(
-            f"Summarising section {index + 1} of {len(chunks)}..."
-        )
-
-        summary = summarise_text(
-            chunk,
-            """
-            Summarise this section in approximately 100 words.
-            Include its main ideas, important facts and concepts.
-            """
-        )
-
-        summaries.append(summary)
-
-        # Small pause between requests
-        time.sleep(2)
-
-    # STEP 3: Reduce - combine summaries in small groups
-
-    round_number = 1
-
-    while len(summaries) > 1:
-
-        st.write(
-            f"Combining summaries - Round {round_number}"
-        )
-
-        new_summaries = []
-
-        # Process only 3 summaries at a time
-        for i in range(0, len(summaries), 3):
-
-            group = summaries[i:i + 3]
-
-            combined_text = "\n\n".join(group)
-
-            final_part = summarise_text(
-                combined_text,
-                """
-                Combine these section summaries into one concise summary.
-                Preserve important ideas and facts.
-                Keep the response within approximately 150 words.
-                Do not repeat information unnecessarily.
-                """
-            )
-
-            new_summaries.append(final_part)
-
-            time.sleep(2)
-
-        summaries = new_summaries
-
-        round_number += 1
-
-    # STEP 4: Return final summary
-
-    return summaries[0]
-
-
-# ----------------------------------
-# 4. Main UI
-# ----------------------------------
-
-st.title("📚 StudyBuddy")
-
-st.subheader("Your Personal AI Study Assistant")
+# --------------------------------------------------
+# CUSTOM CSS
+# --------------------------------------------------
 
 st.markdown(
-    "Learn concepts, ask questions, create flashcards, "
-    "and summarise your study notes with AI."
+    """
+    <style>
+    .main {
+        background-color: #F7F9FC;
+    }
+
+    .stApp {
+        background-color: #F7F9FC;
+    }
+
+    h1, h2, h3 {
+        color: #123B5D;
+    }
+
+    .welcome-box {
+        padding: 25px;
+        border-radius: 15px;
+        background: linear-gradient(120deg, #123B5D, #2A9D8F);
+        color: white;
+        margin-bottom: 20px;
+    }
+
+    .welcome-box h2 {
+        color: white;
+    }
+
+    .welcome-box p {
+        color: white;
+    }
+
+    .stButton button {
+        border-radius: 10px;
+        background-color: #2A9D8F;
+        color: white;
+        border: none;
+    }
+
+    .stButton button:hover {
+        background-color: #21867A;
+        color: white;
+    }
+
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
-st.sidebar.title("🎯 Study Modes")
+
+# --------------------------------------------------
+# LOAD LLM
+# --------------------------------------------------
+
+llm = get_llm()
+
+
+# --------------------------------------------------
+# SESSION STATE
+# --------------------------------------------------
+
+if "chat_history" not in st.session_state:
+    st.session_state.chat_history = []
+
+
+# --------------------------------------------------
+# SIDEBAR
+# --------------------------------------------------
+
+st.sidebar.title("🎓 StudyBuddy AI")
+
+st.sidebar.write(
+    "Your personal AI study assistant."
+)
 
 mode = st.sidebar.radio(
-    "Choose a mode",
-    ["Chat", "Explain", "Flashcards", "Summarise Notes"]
+    "Choose a Mode",
+    [
+        "Chat",
+        "Explain Topics",
+        "Flashcards",
+        "Summarise Notes",
+        "Ask My Notes",
+    ],
 )
 
-st.sidebar.markdown("---")
+st.sidebar.divider()
 
-st.sidebar.info(
-    "StudyBuddy helps you learn using AI. "
-    "Ask questions and explore topics."
+st.sidebar.markdown(
+    """
+    ### Features
+
+    - AI Chat Assistant
+    - Simple Topic Explanations
+    - Flashcard Generation
+    - Document Summarisation
+    - RAG-Based Question Answering
+    - Source Document References
+    """
+)
+
+st.sidebar.divider()
+
+if st.sidebar.button("Clear Chat History"):
+    st.session_state.chat_history = []
+    st.rerun()
+
+
+# --------------------------------------------------
+# WELCOME SCREEN
+# --------------------------------------------------
+
+st.markdown(
+    """
+    <div class="welcome-box">
+
+    <h2>Welcome to StudyBuddy AI 🎓</h2>
+
+    <p>
+    Learn smarter with AI-powered explanations,
+    summaries, flashcards, and answers from your own notes.
+    </p>
+
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 
-# ----------------------------------
-# 5. Initialize chat history
-# ----------------------------------
-
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-
-
-# ----------------------------------
-# 6. Chat Mode
-# ----------------------------------
+# --------------------------------------------------
+# CHAT MODE
+# --------------------------------------------------
 
 if mode == "Chat":
 
     st.header("💬 Chat with StudyBuddy")
 
-    st.write("Ask any question about your studies.")
+    st.write(
+        "Ask questions and learn new concepts."
+    )
 
-    for message in st.session_state.messages:
+    for message in st.session_state.chat_history:
 
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    if prompt := st.chat_input("Ask your question here..."):
+    user_question = st.chat_input(
+        "Ask your question..."
+    )
 
-        st.session_state.messages.append(
+    if user_question:
+
+        st.session_state.chat_history.append(
             {
                 "role": "user",
-                "content": prompt
+                "content": user_question,
             }
         )
 
         with st.chat_message("user"):
-            st.markdown(prompt)
+            st.markdown(user_question)
 
         with st.chat_message("assistant"):
 
-            with st.spinner("StudyBuddy is thinking..."):
+            with st.spinner("Thinking..."):
 
-                try:
-                    response = get_llm().invoke(
-                        [SYSTEM] + st.session_state.messages
-                    )
+                response = llm.invoke(user_question)
 
-                    reply = response.content
+                answer = (
+                    response.content
+                    if hasattr(response, "content")
+                    else str(response)
+                )
 
-                    st.markdown(reply)
+                st.markdown(answer)
 
-                    st.session_state.messages.append(
-                        {
-                            "role": "assistant",
-                            "content": reply
-                        }
-                    )
-
-                except Exception as e:
-                    st.error(f"Something went wrong: {e}")
+        st.session_state.chat_history.append(
+            {
+                "role": "assistant",
+                "content": answer,
+            }
+        )
 
 
-# ----------------------------------
-# 7. Explain Mode
-# ----------------------------------
+# --------------------------------------------------
+# EXPLAIN TOPICS
+# --------------------------------------------------
 
-elif mode == "Explain":
+elif mode == "Explain Topics":
 
     st.header("📖 Explain a Topic")
 
-    st.write(
-        "Enter any topic and StudyBuddy will explain it "
-        "in simple language."
-    )
-
     topic = st.text_input(
         "Enter a topic",
-        placeholder="Example: Python loops"
+        placeholder="Example: Transformers in NLP",
     )
 
-    if st.button("Explain", type="primary"):
+    if st.button("Explain Topic"):
 
         if topic.strip():
-
-            prompt = f"""
-            You are StudyBuddy, a friendly AI teacher.
-
-            Explain the following topic to a student
-            using simple language.
-
-            Include:
-
-            1. Definition
-            2. Simple explanation
-            3. Real-world example
-            4. Important points
-            5. Short conclusion
-
-            Topic: {topic}
-            """
 
             with st.spinner("Preparing explanation..."):
 
-                try:
-                    response = get_llm().invoke(prompt)
+                answer = explain_chain.invoke(
+                    {
+                        "level": "college",
+                        "topic": topic,
+                    }
+                )
 
-                    st.markdown("## 📘 Explanation")
+            st.subheader("Simple Explanation")
 
-                    st.markdown(response.content)
-
-                except Exception as e:
-                    st.error(f"Error generating explanation: {e}")
+            st.write(answer)
 
         else:
-            st.warning("Please enter a topic first.")
+
+            st.warning("Please enter a topic.")
 
 
-# ----------------------------------
-# 8. Flashcards Mode
-# ----------------------------------
+# --------------------------------------------------
+# FLASHCARDS
+# --------------------------------------------------
 
 elif mode == "Flashcards":
 
-    st.header("🧠 AI Flashcard Generator")
-
-    st.write(
-        "Generate question-and-answer flashcards "
-        "to practice and revise a topic."
-    )
+    st.header("🧠 Generate Flashcards")
 
     topic = st.text_input(
         "Enter a topic",
-        placeholder="Example: Python basics"
+        placeholder="Example: Python Basics",
     )
 
-    number = st.slider(
-        "Number of flashcards",
-        min_value=3,
-        max_value=10,
-        value=5
-    )
-
-    if st.button("Generate Flashcards", type="primary"):
+    if st.button("Generate Flashcards"):
 
         if topic.strip():
 
-            prompt = f"""
-            You are StudyBuddy, an expert study assistant.
-
-            Generate exactly {number} flashcards
-            about the topic: {topic}
-
-            Use this format for every card:
-
-            CARD 1
-            QUESTION: Write a clear question
-            ANSWER: Write a short and accurate answer
-
-            Continue until all {number} cards are generated.
-
-            Questions should test important concepts.
-            Answers should be easy for students to understand.
-            """
-
             with st.spinner("Generating flashcards..."):
 
-                try:
-                    response = get_llm().invoke(prompt)
+                response = llm.invoke(
+                    f"""
+                    Create 5 study flashcards about {topic}.
 
-                    st.markdown("## Your Flashcards")
+                    Format each flashcard as:
 
-                    cards = response.content.split("CARD")
+                    Question: ...
+                    Answer: ...
 
-                    displayed = 0
+                    Keep the questions useful for studying.
+                    Keep answers short and easy to understand.
+                    """
+                )
 
-                    for card in cards:
+                result = (
+                    response.content
+                    if hasattr(response, "content")
+                    else str(response)
+                )
 
-                        card = card.strip()
+            st.subheader("Your Flashcards")
 
-                        if "QUESTION:" in card and "ANSWER:" in card:
-
-                            parts = card.split("ANSWER:", 1)
-
-                            question = parts[0].replace(
-                                "QUESTION:", ""
-                            ).strip()
-
-                            answer = parts[1].strip()
-
-                            displayed += 1
-
-                            with st.expander(
-                                f"📝 Flashcard {displayed}: {question}"
-                            ):
-                                st.markdown("**Answer:**")
-                                st.write(answer)
-
-                    if displayed == 0:
-                        with st.expander("View generated flashcards"):
-                            st.markdown(response.content)
-
-                except Exception as e:
-                    st.error(f"Error generating flashcards: {e}")
+            st.markdown(result)
 
         else:
-            st.warning("Please enter a topic first.")
+
+            st.warning("Please enter a topic.")
 
 
-# ----------------------------------
-# 9. Summarise Notes Mode
-# ----------------------------------
+# --------------------------------------------------
+# SUMMARISE NOTES
+# --------------------------------------------------
 
 elif mode == "Summarise Notes":
 
-    st.header("📄 AI Document Summariser")
+    st.header("📝 Summarise Notes")
 
-    st.write(
-        "Load your PDF or TXT study notes and generate "
-        "an AI-powered summary automatically."
+    notes = st.text_area(
+        "Paste your notes here",
+        height=250,
+        placeholder="Paste your study notes...",
     )
 
-    if st.button("Load My Notes", type="primary"):
+    if st.button("Summarise Notes"):
 
-        try:
+        if notes.strip():
 
-            with st.spinner("Loading study documents..."):
+            with st.spinner("Summarising..."):
 
-                documents = load_all("data")
+                summary = summarise_chain.invoke(
+                    {"text": notes}
+                )
 
-                grouped_docs = {}
+            st.subheader("Summary")
 
-                for doc in documents:
+            st.write(summary)
 
-                    source = doc.metadata.get(
-                        "source", "Unknown document"
-                    )
+        else:
 
-                    grouped_docs.setdefault(source, []).append(doc)
-
-                st.session_state.loaded_docs = grouped_docs
-
-            st.success(
-                f"Loaded {len(documents)} document pages or files!"
-            )
-
-        except Exception as e:
-            st.error(f"Error loading documents: {e}")
+            st.warning("Please enter your notes.")
 
 
-    if st.session_state.get("loaded_docs"):
+# --------------------------------------------------
+# ASK MY NOTES (RAG)
+# --------------------------------------------------
 
-        files = list(st.session_state.loaded_docs.keys())
+elif mode == "Ask My Notes":
 
-        selected_file = st.selectbox(
-            "Choose a document to summarise",
-            files
+    st.header("📚 Ask My Notes")
+
+    st.write(
+        "Ask questions about your uploaded documents. "
+        "StudyBuddy retrieves relevant information and "
+        "answers using your notes."
+    )
+
+    st.info(
+        "Answers are generated from retrieved documents. "
+        "Always verify important information against the source."
+    )
+
+    st.markdown("### Suggested Questions")
+
+    suggestions = [
+        "What is LangChain?",
+        "What does RAG combine?",
+        "How does RAG help a language model?",
+        "Why should AI-generated answers be verified?",
+    ]
+
+    selected_question = st.selectbox(
+        "Choose a sample question",
+        ["Select a question..."] + suggestions,
+    )
+
+    question = st.text_input(
+        "Or enter your own question",
+        placeholder="Ask something from your notes...",
+    )
+
+    if st.button("🔍 Search My Notes"):
+
+        final_question = (
+            question.strip()
+            if question.strip()
+            else selected_question
         )
 
-        if st.button("Summarise My Notes", type="primary"):
+        if final_question == "Select a question...":
 
-            selected_docs = st.session_state.loaded_docs[selected_file]
+            st.warning("Please select or enter a question.")
 
-            full_text = "\n\n".join(
-                doc.page_content for doc in selected_docs
-            )
+        else:
 
-            try:
+            with st.spinner("Searching your notes..."):
 
-                with st.spinner(
-                    "StudyBuddy is reading and summarising your notes..."
+                answer, sources = ask_my_notes(
+                    final_question
+                )
+
+            st.subheader("🤖 StudyBuddy Answer")
+
+            st.markdown(answer)
+
+            st.divider()
+
+            st.subheader("📖 Retrieved Sources")
+
+            if sources:
+
+                with st.expander(
+                    f"View {len(sources)} source chunks"
                 ):
 
-                    final_summary = summarise_document(full_text)
+                    for index, source in enumerate(
+                        sources,
+                        start=1,
+                    ):
 
-                st.markdown("---")
+                        st.markdown(
+                            f"### Source {index}"
+                        )
 
-                st.markdown("## 📝 Document Summary")
+                        st.markdown(
+                            f"**File:** `{source['file']}`"
+                        )
 
-                st.markdown(final_summary)
+                        st.markdown(
+                            f"**Page:** {source['page']}"
+                        )
 
-            except Exception as e:
+                        st.text(
+                            source["content"]
+                        )
 
-                st.error(
-                    f"Error summarising document: {e}"
+                        st.divider()
+
+            else:
+
+                st.warning(
+                    "No source documents were retrieved."
                 )
 
 
-# ----------------------------------
-# 10. Footer
-# ----------------------------------
+# --------------------------------------------------
+# FOOTER
+# --------------------------------------------------
 
-st.markdown("---")
+st.divider()
 
 st.caption(
-    "StudyBuddy v0.2 | Built with Python, LangChain, "
-    "LLM and Streamlit"
+    "StudyBuddy AI | Study smarter with your own notes 📚"
 )
