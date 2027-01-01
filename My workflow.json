@@ -1,0 +1,169 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d13b7dc5-ec06-455b-9206-fe80e58ccf27",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "url": "https://en.wikipedia.org/api/rest_v1/page/summary/Transformer_(deep_learning_architecture)",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "25e70e72-0f42-4009-8826-0837c87f4a61",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2db66964-7393-479c-81f0-9b477b218ee6",
+              "name": "title",
+              "value": "={{ $json.titles.normalized }}",
+              "type": "string"
+            },
+            {
+              "id": "eb3359f8-d019-48b8-8b37-dca5316f54b8",
+              "name": "",
+              "value": "=",
+              "type": "string"
+            },
+            {
+              "id": "e9498fc8-9b1c-4024-983b-de20fddd7aec",
+              "name": "",
+              "value": "=",
+              "type": "string"
+            },
+            {
+              "id": "4b2310eb-44dc-41ec-a59d-e127d3bf4e08",
+              "name": "",
+              "value": "=",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "8886aa0e-0a26-4604-9ad6-983684836d7f",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are StudyBuddy, an AI study assistant.\n\nExplain the following topic in exactly 3 simple bullet points for a beginner.\n\nTopic: {{ $json.title }}\n\nContent: {{ $json.extract }}You are StudyBuddy, an AI tutor.\n\nRead this Wikipedia article:\n\nTitle: {{ $json.title }}\n\nContent: {{ $json.extract }}\n\nExplain the article in exactly 3 simple bullet points.\nMake the explanation easy for an AI student to understand.",
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        672,
+        0
+      ],
+      "id": "d3641355-b469-4ad8-87a1-f9841d9755c1",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "=openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        608,
+        208
+      ],
+      "id": "e3bfff01-48e9-48ee-8b43-6e246a08a2f5",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "jAalUAYsy6EZPwX6",
+          "name": "Groq account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "1579d586-4192-4a8a-a295-17e654508405",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f06c2fd4b50e23b0c32483a786385374294580581a39b95d61afcb09ae308dbb"
+  },
+  "nodeGroups": [],
+  "id": "iJtdT58jpTg0cRTC",
+  "tags": []
+}
